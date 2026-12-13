@@ -10,7 +10,7 @@
 #include "variables.h"
 #include "defines.h"
 #include "helpers.h"
-#include "webserver.h"
+#include "nam_webserver.h"
 #include "html-content.h"   //for sensor name, to remove after move to new scheduler
 #include "system/debug.h"
 

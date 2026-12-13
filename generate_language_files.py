@@ -23,7 +23,7 @@ translations = {}
 keys_index = {}
 for filepath in glob.iglob(r'./src/lang/intl_*.h'):
     name = os.path.basename(filepath)
-    m = re.search('_(\w\w).h', name)
+    m = re.search(r'_(\w\w)\.h', name)
     lang = m.group(1)
     translations[lang] = {}
     locations = ('./src/sensors/**/*_{l}.lang', './src/lang/*_{l}.lang', './src/system/*_{l}.lang')
@@ -35,7 +35,7 @@ for filepath in glob.iglob(r'./src/lang/intl_*.h'):
         print(lang_file)
         with open(lang_file, encoding="utf-8") as f:
             for row in f:
-                if re.match("^\W*[$#]", row):
+                if re.match(r"^\W*[$#]", row):
                     continue
                 entries = row.rstrip().partition(" ")
                 if len(entries[0]) == 0:

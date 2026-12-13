@@ -1,7 +1,7 @@
 //
 // Created by viciu on 9/20/26.
 //
-#include "update.h"
+#include "nam_update.h"
 //
 // Created by viciu on 25.01.2020.
 //
@@ -109,7 +109,91 @@ t_httpUpdate_return tryUpdate(const String& host, const String& path, const Stri
 }
 #endif
 
+#ifdef NAM_GITHUB_REPO
+/*****************************************************************
+ * Updates from GitHub Releases of this fork (NAM_GITHUB_REPO).  *
+ * The release must contain version.txt and signed               *
+ * esp8266_<lang>.bin assets (see .github/workflows/release.yml).*
+ *****************************************************************/
+static String githubReleaseUrl(const String &asset) {
+    String url = F("https://github.com/");
+    url += F(NAM_GITHUB_REPO);
+    url += F("/releases/latest/download/");
+    url += asset;
+    return url;
+}
+
+#if defined(ARDUINO_ARCH_ESP8266)
+#include "fw_signing_key.h"
+
+static String githubLatestVersion() {
+    String ver;
+    BearSSL::WiFiClientSecure client;
+    // TLS is not verified here: authenticity of the firmware itself is guaranteed by the RSA signature check
+    client.setInsecure();
+    HTTPClient http;
+    http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
+    http.setTimeout(15000);
+    http.setUserAgent(String(F(SOFTWARE_VERSION)) + F("/") + esp_chipid());
+    if (http.begin(client, githubReleaseUrl(F("version.txt")))) {
+        int code = http.GET();
+        if (code == HTTP_CODE_OK && http.getSize() < 64) {
+            ver = http.getString();
+            ver.trim();
+        } else {
+            debugOut(F("[update] version.txt HTTP code: "), DEBUG_ERROR);
+            debugOutLn(String(code), DEBUG_ERROR);
+        }
+        http.end();
+    }
+    return ver;
+}
+
+static t_httpUpdate_return tryGithubUpdate() {
+    String latest = githubLatestVersion();
+    debugOut(F("[update] Latest GitHub release: "), DEBUG_MIN_INFO);
+    debugOutLn(latest, DEBUG_MIN_INFO);
+    if (latest.length() == 0) return HTTP_UPDATE_FAILED;
+    if (latest.equals(F(SOFTWARE_VERSION))) return HTTP_UPDATE_NO_UPDATES;
+
+    String lang = FPSTR(INTL_LANG);
+    lang.toLowerCase();
+    String asset = String(F("esp8266_")) + lang + F(".bin");
+
+    BearSSL::WiFiClientSecure client;
+    client.setInsecure();
+    BearSSL::PublicKey signPubKey(NAM_FW_SIGNING_PUBKEY);
+    BearSSL::HashSHA256 hash;
+    BearSSL::SigningVerifier verifier(&signPubKey);
+    // only firmware signed with our private key will be accepted
+    Update.installSignature(&hash, &verifier);
+    ESPhttpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
+    t_httpUpdate_return ret = ESPhttpUpdate.update(client, githubReleaseUrl(asset), F(SOFTWARE_VERSION));
+    // update failed (on success device reboots) - manual uploads stay possible without signature
+    Update.installSignature(nullptr, nullptr);
+    if (ret == HTTP_UPDATE_FAILED) {
+        debugOut(F("[update] GitHub update failed: "), DEBUG_ERROR);
+        debugOutLn(ESPhttpUpdate.getLastErrorString(), DEBUG_ERROR);
+    }
+    return ret;
+}
+#else
+static t_httpUpdate_return tryGithubUpdate() {
+    // no signature verification implemented for ESP32 yet - update manually
+    debugOutLn(F("[update] Automatic updates are not supported on ESP32 in this fork"), DEBUG_MIN_INFO);
+    return HTTP_UPDATE_NO_UPDATES;
+}
+#endif
+#endif
+
 t_httpUpdate_return tryUpdate(String const& ver, boolean SSL_only) {
+#ifdef NAM_GITHUB_REPO
+    return tryGithubUpdate();
+#elif defined(NAM_GITHUB_REPO_DISABLED)
+    // this fork never updates from the official Nettigo server
+    debugOutLn(F("[update] No update source configured (github_repo)"), DEBUG_MIN_INFO);
+    return HTTP_UPDATE_NO_UPDATES;
+#endif
     String host;
     String url;
     switch(cfg::update_channel) {

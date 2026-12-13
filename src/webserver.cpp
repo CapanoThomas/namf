@@ -2,8 +2,8 @@
 // Created by viciu on 17.02.2020.
 //
 
-#include "webserver.h"
-#include "network.h"
+#include "nam_webserver.h"
+#include "nam_network.h"
 #ifdef NAM_LORAWAN
 #include "lora/lorawan.h"
 #endif
@@ -49,7 +49,14 @@ String wlan_ssid_to_table_row(const String& ssid, const String& encryption, int3
                      "{v}%"
                      "</td>"
                      "</tr>");
-    s.replace("{n}", ssid);
+    // SSIDs come from nearby (untrusted) access points and the list is inserted via innerHTML
+    String safe_ssid = ssid;
+    safe_ssid.replace("&", "&amp;");
+    safe_ssid.replace("<", "&lt;");
+    safe_ssid.replace(">", "&gt;");
+    safe_ssid.replace("\"", "&quot;");
+    safe_ssid.replace("'", "&#39;");
+    s.replace("{n}", safe_ssid);
     s.replace("{e}", encryption);
     s.replace("{v}", String(calcWiFiSignalQuality(rssi)));
     return s;

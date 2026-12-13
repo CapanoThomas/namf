@@ -11,10 +11,10 @@
 #include "sending.h"
 #include "system/debug.h"
 #include "html-content.h"   //just for sensor name, to be removed later
-#include "webserver.h"  //HTML functions
+#include "nam_webserver.h"  //HTML functions
 //#include "PCF8574.h"
 #include "SerialSDS.h"
-#include "network.h"
+#include "nam_network.h"
 #include "expander.h"
 namespace SDS011 {
 

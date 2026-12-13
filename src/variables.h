@@ -9,7 +9,10 @@
 #define SOFTWARE_VERSION  "NAMF-2020-boot"
 #define SOFTWARE_VERSION_SHORT "boot"
 #else
+// SOFTWARE_VERSION can be overridden at build time (release workflow sets it from the git tag)
+#ifndef SOFTWARE_VERSION
 #define SOFTWARE_VERSION  "NAMF-48rc4"
+#endif
 #define SOFTWARE_VERSION_SHORT "48rc4"
 // undefine SOFTWARE_BETA in production releases
 #define SOFTWARE_BETA  1

@@ -9,8 +9,8 @@
 #include "system/scheduler.h"
 #include "helpers.h"
 #include "html-content.h"
-#include "webserver.h"
-#include "BH1750.h" //unfortunate sensor class name clash
+#include "nam_webserver.h"
+#include <BH1750.h> //library header; angle brackets so case-insensitive FS does not pick this file
 
 namespace BH17 {
     extern const char KEY[] PROGMEM;

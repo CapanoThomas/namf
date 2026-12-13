@@ -2,8 +2,8 @@
 // Created by viciu on 9/19/23.
 //
 
-#include "network.h"
-#include "webserver.h"
+#include "nam_network.h"
+#include "nam_webserver.h"
 #include <DNSServer.h>
 
 namespace NAMNetwork {

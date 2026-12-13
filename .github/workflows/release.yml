@@ -1,0 +1,62 @@
+# Builds, signs and publishes firmware when a tag like NAMF-48rc4-t1 is pushed.
+# Devices with this firmware check releases/latest of this repository:
+#   version.txt        - version string (equal to the tag)
+#   esp8266_<lang>.bin - firmware signed with FW_SIGNING_KEY (verified on device)
+#   esp32_en.bin       - unsigned, for manual upload only
+#
+# Required secret: FW_SIGNING_KEY - contents of keys/private.key
+name: Release firmware
+
+on:
+  push:
+    tags:
+      - 'NAMF-*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      NAM_FW_VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build
+        run: pio run -e lang_pl -e lang_en -e lang_ro -e lang_hu -e lang_en_32
+
+      - name: Sign ESP8266 firmware
+        env:
+          FW_SIGNING_KEY: ${{ secrets.FW_SIGNING_KEY }}
+        run: |
+          if [ -z "$FW_SIGNING_KEY" ]; then echo "::error::Secret FW_SIGNING_KEY is not set"; exit 1; fi
+          umask 077
+          printf '%s\n' "$FW_SIGNING_KEY" > "$RUNNER_TEMP/private.key"
+          mkdir dist
+          for lang in pl en ro hu; do
+            python3 ~/.platformio/packages/framework-arduinoespressif8266/tools/signing.py \
+              --mode sign --privatekey "$RUNNER_TEMP/private.key" \
+              --bin builds/ESP8266/latest_${lang}.bin --out dist/esp8266_${lang}.bin
+          done
+          rm -f "$RUNNER_TEMP/private.key"
+          cp builds/ESP32/latest_en.bin dist/esp32_en.bin
+          printf '%s' "$NAM_FW_VERSION" > dist/version.txt
+          ls -la dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$NAM_FW_VERSION" dist/* --title "$NAM_FW_VERSION" --generate-notes
