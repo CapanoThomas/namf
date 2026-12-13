@@ -300,7 +300,7 @@ void display_values() {
                 display->drawString(64, 52, displayGenerateFooter(static_screen_count + scheduler.countScreens()));
                 display->display();
             }
-            if (cfg::has_lcd2004) {
+            if (cfg::has_lcd2004 && char_lcd) {
                 display_header = getLCDHeader() + " " + display_header;
                 display_lines[0].replace(" µg/m³", "");
                 display_lines[0].replace("°", String(char(223)));
@@ -319,7 +319,7 @@ void display_values() {
         }
 
 
-        if (cfg::has_lcd1602) {
+        if (cfg::has_lcd1602 && char_lcd) {
             switch (screens[next_display_count % static_screen_count]) {
                 case (DisplayPages::PagePM):
                     display_lines[0] = "PM2.5: " + check_display_value(pm25_value, -1, 1, 6);

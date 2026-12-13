@@ -109,53 +109,32 @@ t_httpUpdate_return tryUpdate(const String& host, const String& path, const Stri
 }
 #endif
 
-#ifdef NAM_GITHUB_REPO
+#ifdef NAM_UPDATE_BASE_URL
 /*****************************************************************
- * Updates from GitHub Releases of this fork (NAM_GITHUB_REPO).  *
- * The release must contain version.txt and signed               *
- * esp8266_<lang>.bin assets (see .github/workflows/release.yml).*
+ * Updates from a local HTTP server (NAM_UPDATE_BASE_URL, set by *
+ * update_base_url in platformio.ini). Home Assistant mirrors    *
+ * version.txt and esp8266_<lang>.bin from GitHub Releases.      *
+ * Plain HTTP: ESP8266 has ~21 kB max free block, TLS to GitHub  *
+ * needs 16 kB buffer + ~6 kB BearSSL stack. Authenticity is     *
+ * guaranteed by the RSA signature check instead.                *
  *****************************************************************/
-static String githubReleaseUrl(const String &asset) {
-    String url = F("https://github.com/");
-    url += F(NAM_GITHUB_REPO);
-    url += F("/releases/latest/download/");
-    url += asset;
+static String updateUrl(const String &file) {
+    String url = F(NAM_UPDATE_BASE_URL);
+    if (!url.endsWith(F("/"))) url += F("/");
+    url += file;
     return url;
 }
 
 #if defined(ARDUINO_ARCH_ESP8266)
 #include "fw_signing_key.h"
 
-// GitHub does not support TLS max fragment length, so BearSSL needs a full 16 kB receive buffer
-static void logHeap(const __FlashStringHelper *where) {
-    debugOut(F("[update] "), DEBUG_MIN_INFO);
-    debugOut(where, DEBUG_MIN_INFO);
-    debugOut(F(" free heap: "), DEBUG_MIN_INFO);
-    debugOut(String(ESP.getFreeHeap()), DEBUG_MIN_INFO);
-    debugOut(F(", max block: "), DEBUG_MIN_INFO);
-    debugOutLn(String(ESP.getMaxFreeBlockSize()), DEBUG_MIN_INFO);
-}
-
-static void logSSLError(BearSSL::WiFiClientSecure &client) {
-    char buf[80];
-    int err = client.getLastSSLError(buf, sizeof(buf));
-    debugOut(F("[update] TLS error "), DEBUG_ERROR);
-    debugOut(String(err), DEBUG_ERROR);
-    debugOut(F(": "), DEBUG_ERROR);
-    debugOutLn(String(buf), DEBUG_ERROR);
-}
-
-static String githubLatestVersion() {
+static String latestVersion() {
     String ver;
-    logHeap(F("before version check"));
-    BearSSL::WiFiClientSecure client;
-    // TLS is not verified here: authenticity of the firmware itself is guaranteed by the RSA signature check
-    client.setInsecure();
+    WiFiClient client;
     HTTPClient http;
-    http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
     http.setTimeout(15000);
     http.setUserAgent(String(F(SOFTWARE_VERSION)) + F("/") + esp_chipid());
-    if (http.begin(client, githubReleaseUrl(F("version.txt")))) {
+    if (http.begin(client, updateUrl(F("version.txt")))) {
         int code = http.GET();
         if (code == HTTP_CODE_OK && http.getSize() < 64) {
             ver = http.getString();
@@ -163,46 +142,40 @@ static String githubLatestVersion() {
         } else {
             debugOut(F("[update] version.txt HTTP code: "), DEBUG_ERROR);
             debugOutLn(String(code), DEBUG_ERROR);
-            logSSLError(client);
-            logHeap(F("after failed version check"));
         }
         http.end();
     }
     return ver;
 }
 
-static t_httpUpdate_return tryGithubUpdate() {
-    String latest = githubLatestVersion();
-    debugOut(F("[update] Latest GitHub release: "), DEBUG_MIN_INFO);
+static t_httpUpdate_return tryOwnServerUpdate() {
+    String latest = latestVersion();
+    debugOut(F("[update] Latest version on update server: "), DEBUG_MIN_INFO);
     debugOutLn(latest, DEBUG_MIN_INFO);
     if (latest.length() == 0) return HTTP_UPDATE_FAILED;
     if (latest.equals(F(SOFTWARE_VERSION))) return HTTP_UPDATE_NO_UPDATES;
 
     String lang = FPSTR(INTL_LANG);
     lang.toLowerCase();
-    String asset = String(F("esp8266_")) + lang + F(".bin");
+    String file = String(F("esp8266_")) + lang + F(".bin");
 
-    BearSSL::WiFiClientSecure client;
-    client.setInsecure();
+    WiFiClient client;
     BearSSL::PublicKey signPubKey(NAM_FW_SIGNING_PUBKEY);
     BearSSL::HashSHA256 hash;
     BearSSL::SigningVerifier verifier(&signPubKey);
     // only firmware signed with our private key will be accepted
     Update.installSignature(&hash, &verifier);
-    logHeap(F("before download"));
-    ESPhttpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-    t_httpUpdate_return ret = ESPhttpUpdate.update(client, githubReleaseUrl(asset), F(SOFTWARE_VERSION));
+    t_httpUpdate_return ret = ESPhttpUpdate.update(client, updateUrl(file), F(SOFTWARE_VERSION));
     // update failed (on success device reboots) - manual uploads stay possible without signature
     Update.installSignature(nullptr, nullptr);
     if (ret == HTTP_UPDATE_FAILED) {
-        debugOut(F("[update] GitHub update failed: "), DEBUG_ERROR);
+        debugOut(F("[update] Update failed: "), DEBUG_ERROR);
         debugOutLn(ESPhttpUpdate.getLastErrorString(), DEBUG_ERROR);
-        logSSLError(client);
     }
     return ret;
 }
 #else
-static t_httpUpdate_return tryGithubUpdate() {
+static t_httpUpdate_return tryOwnServerUpdate() {
     // no signature verification implemented for ESP32 yet - update manually
     debugOutLn(F("[update] Automatic updates are not supported on ESP32 in this fork"), DEBUG_MIN_INFO);
     return HTTP_UPDATE_NO_UPDATES;
@@ -211,11 +184,11 @@ static t_httpUpdate_return tryGithubUpdate() {
 #endif
 
 t_httpUpdate_return tryUpdate(String const& ver, boolean SSL_only) {
-#ifdef NAM_GITHUB_REPO
-    return tryGithubUpdate();
-#elif defined(NAM_GITHUB_REPO_DISABLED)
+#ifdef NAM_UPDATE_BASE_URL
+    return tryOwnServerUpdate();
+#elif defined(NAM_UPDATE_DISABLED)
     // this fork never updates from the official Nettigo server
-    debugOutLn(F("[update] No update source configured (github_repo)"), DEBUG_MIN_INFO);
+    debugOutLn(F("[update] No update source configured (update_base_url)"), DEBUG_MIN_INFO);
     return HTTP_UPDATE_NO_UPDATES;
 #endif
     String host;

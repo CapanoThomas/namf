@@ -521,13 +521,18 @@ void init_display() {
  * Init LCD display                                              *
  *****************************************************************/
 void init_lcd() {
-    byte addr = getLCDaddr();
-    if (addr == 0) return;
-    byte cols = getLCDCols();
-    byte lines = getLCDRows();
-	if (cfg::has_lcd1602 || cfg::has_lcd2004) {
-		char_lcd = new LiquidCrystal_I2C(addr, cols, lines);
-}
+    if (!(cfg::has_lcd1602 || cfg::has_lcd2004)) return;
+    // LCD backpack may need a moment after power-on before it answers on I2C
+    byte addr = 0;
+    for (byte attempt = 0; attempt < 5 && addr == 0; attempt++) {
+        if (attempt) delay(200);
+        addr = getLCDaddr();
+    }
+    if (addr == 0) {
+        debugOutLn(F("LCD enabled in config, but not found on I2C (0x27/0x3F)"), DEBUG_ERROR);
+        return;
+    }
+    char_lcd = new LiquidCrystal_I2C(addr, getLCDCols(), getLCDRows());
 	//LCD is set? Configure it!
     if (char_lcd) {
         char_lcd->init();

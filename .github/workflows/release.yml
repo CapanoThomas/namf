@@ -1,5 +1,5 @@
 # Builds, signs and publishes firmware when a tag like NAMF-48rc4-t1 is pushed.
-# Devices with this firmware check releases/latest of this repository:
+# Home Assistant mirrors releases/latest to the local update server (update_base_url):
 #   version.txt        - version string (equal to the tag)
 #   esp8266_<lang>.bin - firmware signed with FW_SIGNING_KEY (verified on device)
 #   esp32_en.bin       - unsigned, for manual upload only

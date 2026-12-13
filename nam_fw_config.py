@@ -2,11 +2,12 @@ Import("env")
 
 # Build-time configuration of this fork's update source and version.
 #
-# NAM_GITHUB_REPO  - "owner/repo" serving firmware in GitHub Releases.
-#                    Taken from env var NAM_GITHUB_REPO, then GITHUB_REPOSITORY
-#                    (set automatically in GitHub Actions), then [common] github_repo
-#                    in platformio.ini. When empty, automatic updates are disabled.
-# NAM_FW_VERSION   - overrides SOFTWARE_VERSION (release workflow uses the git tag).
+# NAM_UPDATE_BASE_URL - base URL (plain HTTP) serving version.txt and
+#                       esp8266_<lang>.bin. Taken from env var NAM_UPDATE_BASE_URL,
+#                       then [common] update_base_url in platformio.ini.
+#                       When empty, automatic updates are disabled.
+#                       Firmware itself must be RSA signed (see release workflow).
+# NAM_FW_VERSION      - overrides SOFTWARE_VERSION (release workflow uses the git tag).
 
 import os
 
@@ -18,17 +19,17 @@ except ImportError:
 config = configparser.ConfigParser()
 config.read("platformio.ini")
 
-repo = os.environ.get("NAM_GITHUB_REPO") or os.environ.get("GITHUB_REPOSITORY") or ""
-if not repo and config.has_option("common", "github_repo"):
-    repo = config.get("common", "github_repo").strip()
+base_url = os.environ.get("NAM_UPDATE_BASE_URL", "").strip()
+if not base_url and config.has_option("common", "update_base_url"):
+    base_url = config.get("common", "update_base_url").strip()
 
 defines = []
-if repo:
-    print("NAMF: updates from GitHub Releases of " + repo)
-    defines.append(("NAM_GITHUB_REPO", env.StringifyMacro(repo)))
+if base_url:
+    print("NAMF: updates from " + base_url)
+    defines.append(("NAM_UPDATE_BASE_URL", env.StringifyMacro(base_url)))
 else:
-    print("NAMF: github_repo not set - automatic updates disabled")
-    defines.append(("NAM_GITHUB_REPO_DISABLED", 1))
+    print("NAMF: update_base_url not set - automatic updates disabled")
+    defines.append(("NAM_UPDATE_DISABLED", 1))
 
 version = os.environ.get("NAM_FW_VERSION", "").strip()
 if version:
