@@ -126,8 +126,28 @@ static String githubReleaseUrl(const String &asset) {
 #if defined(ARDUINO_ARCH_ESP8266)
 #include "fw_signing_key.h"
 
+// GitHub does not support TLS max fragment length, so BearSSL needs a full 16 kB receive buffer
+static void logHeap(const __FlashStringHelper *where) {
+    debugOut(F("[update] "), DEBUG_MIN_INFO);
+    debugOut(where, DEBUG_MIN_INFO);
+    debugOut(F(" free heap: "), DEBUG_MIN_INFO);
+    debugOut(String(ESP.getFreeHeap()), DEBUG_MIN_INFO);
+    debugOut(F(", max block: "), DEBUG_MIN_INFO);
+    debugOutLn(String(ESP.getMaxFreeBlockSize()), DEBUG_MIN_INFO);
+}
+
+static void logSSLError(BearSSL::WiFiClientSecure &client) {
+    char buf[80];
+    int err = client.getLastSSLError(buf, sizeof(buf));
+    debugOut(F("[update] TLS error "), DEBUG_ERROR);
+    debugOut(String(err), DEBUG_ERROR);
+    debugOut(F(": "), DEBUG_ERROR);
+    debugOutLn(String(buf), DEBUG_ERROR);
+}
+
 static String githubLatestVersion() {
     String ver;
+    logHeap(F("before version check"));
     BearSSL::WiFiClientSecure client;
     // TLS is not verified here: authenticity of the firmware itself is guaranteed by the RSA signature check
     client.setInsecure();
@@ -143,6 +163,8 @@ static String githubLatestVersion() {
         } else {
             debugOut(F("[update] version.txt HTTP code: "), DEBUG_ERROR);
             debugOutLn(String(code), DEBUG_ERROR);
+            logSSLError(client);
+            logHeap(F("after failed version check"));
         }
         http.end();
     }
@@ -167,6 +189,7 @@ static t_httpUpdate_return tryGithubUpdate() {
     BearSSL::SigningVerifier verifier(&signPubKey);
     // only firmware signed with our private key will be accepted
     Update.installSignature(&hash, &verifier);
+    logHeap(F("before download"));
     ESPhttpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
     t_httpUpdate_return ret = ESPhttpUpdate.update(client, githubReleaseUrl(asset), F(SOFTWARE_VERSION));
     // update failed (on success device reboots) - manual uploads stay possible without signature
@@ -174,6 +197,7 @@ static t_httpUpdate_return tryGithubUpdate() {
     if (ret == HTTP_UPDATE_FAILED) {
         debugOut(F("[update] GitHub update failed: "), DEBUG_ERROR);
         debugOutLn(ESPhttpUpdate.getLastErrorString(), DEBUG_ERROR);
+        logSSLError(client);
     }
     return ret;
 }
